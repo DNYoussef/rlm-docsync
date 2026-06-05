@@ -20,7 +20,12 @@ can independently verify.
 | Mode | Doc is... | Code is... | Output |
 |------|-----------|------------|--------|
 | **spec-first** | truth | inspected | Violations where code diverges from docs |
-| **reality-first** | updated | truth | PRs that update docs to match code |
+| **reality-first** | reserved | truth | Not implemented; the runner fails closed instead of generating PRs |
+
+`reality-first` is accepted by the manifest schema only as a reserved future
+mode. Current releases do not rewrite documentation or open PRs from live code.
+If a manifest requests `reality-first`, the runner raises before producing an
+evidence pack so stale docs cannot be reported as reconciled.
 
 ## Quick Start
 

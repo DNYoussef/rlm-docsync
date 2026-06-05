@@ -5,10 +5,10 @@ import sys
 from pathlib import Path
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 import unittest
-from src.rlm_docsync.sanitization import PIIShieldSanitizer
+from rlm_docsync.sanitization import PIIShieldSanitizer
 
 
 class _FakeResponse:
@@ -45,7 +45,7 @@ class TestPIIShieldSanitizer(unittest.TestCase):
             "engine_version": "1.1.0",
             "redactions": [{"type": "api_key"}],
         }
-        with patch("src.rlm_docsync.sanitization.urllib_request.urlopen", return_value=_FakeResponse(fake_body)):
+        with patch("rlm_docsync.sanitization.urllib_request.urlopen", return_value=_FakeResponse(fake_body)):
             result = sanitizer.sanitize_text("token=SECRET123456", {"input_format": "text"})
 
         self.assertEqual(result["engine_name"], "pii-shield")
@@ -64,7 +64,7 @@ class TestPIIShieldSanitizer(unittest.TestCase):
             "redaction_count": 1,
             "redactions_by_type": {"email": 1},
         }
-        with patch("src.rlm_docsync.sanitization.urllib_request.urlopen", return_value=_FakeResponse(fake_body)):
+        with patch("rlm_docsync.sanitization.urllib_request.urlopen", return_value=_FakeResponse(fake_body)):
             result = sanitizer.sanitize_text("user@example.com", {"input_format": "text"})
 
         self.assertEqual(result["sanitized_text"], "")
@@ -79,7 +79,7 @@ class TestPIIShieldSanitizer(unittest.TestCase):
             "changed": True,
             "redaction_count": 1,
         }
-        with patch("src.rlm_docsync.sanitization.urllib_request.urlopen", return_value=_FakeResponse(fake_body)):
+        with patch("rlm_docsync.sanitization.urllib_request.urlopen", return_value=_FakeResponse(fake_body)):
             result = sanitizer.sanitize_text("dangerous PII here", {"input_format": "text"})
 
         self.assertEqual(result["sanitized_text"], "safe")

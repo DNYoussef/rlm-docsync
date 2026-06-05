@@ -48,7 +48,7 @@ class EvidenceRef:
             )
 
 
-@dataclass
+@dataclass(frozen=True)
 class ClaimResult:
     """Result of evaluating one claim from the manifest."""
 

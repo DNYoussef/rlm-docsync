@@ -4,11 +4,11 @@ import json
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 import unittest
-from src.rlm_docsync.claims import ClaimResult, ClaimStatus, EvidenceRef
-from src.rlm_docsync.evidence import DocEvidencePack
+from rlm_docsync.claims import ClaimResult, ClaimStatus, EvidenceRef
+from rlm_docsync.evidence import DocEvidencePack
 
 
 class TestClaimResult(unittest.TestCase):

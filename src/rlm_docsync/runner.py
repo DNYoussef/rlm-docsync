@@ -11,6 +11,7 @@ import json
 import re
 import sys
 from abc import ABC, abstractmethod
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -126,7 +127,7 @@ class NightlyRunner(DocSyncRunner):
             )
         except Exception as exc:
             print(f"WARNING: PII sanitizer call failed ({type(exc).__name__}: {exc}), using unsanitized text", file=sys.stderr)
-            if bool(getattr(self._sanitizer, "fail_closed", False)):
+            if _sanitizer_fail_closed(self._sanitizer):
                 raise
             normalized = _normalize_sanitizer_result(
                 text,
@@ -196,6 +197,8 @@ class NightlyRunner(DocSyncRunner):
             return sanitized_results, summary
         except Exception as exc:
             print(f"WARNING: PII sanitizer returned invalid response, falling back to unsanitized data: {type(exc).__name__}", file=sys.stderr)
+            if _sanitizer_fail_closed(self._sanitizer):
+                raise
             summary["status"] = "partial"
             return results, summary
 
@@ -205,6 +208,13 @@ class NightlyRunner(DocSyncRunner):
         manifest_hash = self._manifest_hash()
 
         for doc in manifest.docs:
+            if doc.mode == "reality-first":
+                raise NotImplementedError(
+                    "reality-first mode is not implemented; refusing to "
+                    "produce a doc-update or evidence pack that would imply "
+                    f"'{doc.path}' was reconciled to live code"
+                )
+
             results: list[ClaimResult] = []
             for claim in doc.claims:
                 result = self._inspect_claim(claim)
@@ -212,13 +222,21 @@ class NightlyRunner(DocSyncRunner):
 
             # H5: sanitize individual claim_text and message fields
             if self._sanitizer:
-                for result in results:
+                for idx, result in enumerate(results):
+                    sanitized_result = result
                     if result.claim_text:
                         sanitized_ct, _ = self._sanitize_text(result.claim_text, purpose="claim_text")
-                        result.claim_text = sanitized_ct
+                        sanitized_result = replace(
+                            sanitized_result,
+                            claim_text=sanitized_ct,
+                        )
                     if result.message:
                         sanitized_msg, _ = self._sanitize_text(result.message, purpose="claim_message")
-                        result.message = sanitized_msg
+                        sanitized_result = replace(
+                            sanitized_result,
+                            message=sanitized_msg,
+                        )
+                    results[idx] = sanitized_result
 
             sanitized_results, sanitization = self._sanitize_results(results)
 
@@ -321,3 +339,9 @@ def _normalize_sanitizer_result(text: str, raw_result: Any) -> dict[str, Any]:
         "input_hash": data.get("input_hash", data.get("inputHash")) or _sha256_text(text),
         "output_hash": data.get("output_hash", data.get("outputHash")) or _sha256_text(sanitized_text),
     }
+
+
+def _sanitizer_fail_closed(sanitizer: EvidenceSanitizer | None) -> bool:
+    if sanitizer is None:
+        return False
+    return bool(getattr(sanitizer, "fail_closed", True))

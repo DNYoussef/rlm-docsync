@@ -1,8 +1,7 @@
 """Load and validate guardspine.docs.yaml manifests.
 
-Matches the GS-S2 DocManifest spec. Uses only stdlib (no PyYAML) --
-callers must pass parsed dicts or use the included simple YAML subset
-parser for trivial manifests.
+Matches the GS-S2 DocManifest spec. Uses only stdlib (no PyYAML). JSON
+manifests and the documented guardspine.docs.yaml subset are supported.
 """
 
 from __future__ import annotations
@@ -52,6 +51,124 @@ class DocManifest:
 # Loaders
 # ---------------------------------------------------------------------------
 
+def _parse_yaml_scalar(raw: str) -> Any:
+    value = raw.strip()
+    if value == "":
+        return ""
+    if value == "[]":
+        return []
+    if value == "{}":
+        return {}
+    if value in ("true", "false"):
+        return value == "true"
+    if (
+        len(value) >= 2
+        and ((value[0] == value[-1] == '"') or (value[0] == value[-1] == "'"))
+    ):
+        return value[1:-1]
+    return value
+
+
+def _split_yaml_key_value(text: str, line_no: int) -> tuple[str, Any]:
+    if ":" not in text:
+        raise ValueError(f"manifest YAML line {line_no}: expected key: value")
+    key, value = text.split(":", 1)
+    key = key.strip()
+    if not key:
+        raise ValueError(f"manifest YAML line {line_no}: missing key")
+    return key, _parse_yaml_scalar(value)
+
+
+def _assign_inline_mapping(raw: str, target: dict[str, Any], line_no: int) -> None:
+    if raw:
+        key, value = _split_yaml_key_value(raw, line_no)
+        target[key] = value
+
+
+def _load_guardspine_yaml_subset(text: str) -> dict[str, Any]:
+    """Parse the documented guardspine.docs.yaml subset.
+
+    This intentionally is not a general-purpose YAML parser.  It supports the
+    manifest shape used in README/examples: top-level scalars plus ``docs``,
+    ``claims``, and ``evidence`` lists of mappings.  Unsupported shapes fail with
+    a clear ValueError instead of surfacing a raw JSONDecodeError.
+    """
+    data: dict[str, Any] = {}
+    current_doc: dict[str, Any] | None = None
+    current_claim: dict[str, Any] | None = None
+    current_evidence: dict[str, Any] | None = None
+
+    for line_no, raw_line in enumerate(text.splitlines(), start=1):
+        if not raw_line.strip() or raw_line.lstrip().startswith("#"):
+            continue
+        indent = len(raw_line) - len(raw_line.lstrip(" "))
+        line = raw_line.strip()
+
+        if indent == 0:
+            key, value = _split_yaml_key_value(line, line_no)
+            if value == "":
+                if key == "docs":
+                    data[key] = []
+                else:
+                    data[key] = {}
+            else:
+                data[key] = value
+            current_doc = None
+            current_claim = None
+            current_evidence = None
+            continue
+
+        if indent == 2 and line.startswith("- "):
+            current_doc = {}
+            data.setdefault("docs", []).append(current_doc)
+            current_claim = None
+            current_evidence = None
+            _assign_inline_mapping(line[2:].strip(), current_doc, line_no)
+            continue
+
+        if indent == 4 and current_doc is not None:
+            key, value = _split_yaml_key_value(line, line_no)
+            if value == "" and key == "claims":
+                current_doc[key] = []
+            else:
+                current_doc[key] = value
+            current_claim = None
+            current_evidence = None
+            continue
+
+        if indent == 6 and line.startswith("- ") and current_doc is not None:
+            current_claim = {}
+            current_doc.setdefault("claims", []).append(current_claim)
+            current_evidence = None
+            _assign_inline_mapping(line[2:].strip(), current_claim, line_no)
+            continue
+
+        if indent == 8 and current_claim is not None:
+            key, value = _split_yaml_key_value(line, line_no)
+            if value == "" and key == "evidence":
+                current_claim[key] = []
+            else:
+                current_claim[key] = value
+            current_evidence = None
+            continue
+
+        if indent == 10 and line.startswith("- ") and current_claim is not None:
+            current_evidence = {}
+            current_claim.setdefault("evidence", []).append(current_evidence)
+            _assign_inline_mapping(line[2:].strip(), current_evidence, line_no)
+            continue
+
+        if indent == 12 and current_evidence is not None:
+            key, value = _split_yaml_key_value(line, line_no)
+            current_evidence[key] = value
+            continue
+
+        raise ValueError(
+            f"manifest YAML line {line_no}: unsupported structure or indentation"
+        )
+
+    return data
+
 def _parse_evidence_spec(raw: dict[str, Any]) -> EvidenceSpec:
     return EvidenceSpec(
         type=str(raw.get("type", "code")),
@@ -93,13 +210,18 @@ def load_manifest_from_dict(data: dict[str, Any]) -> DocManifest:
 
 
 def load_manifest(path: str | Path) -> DocManifest:
-    """Load a manifest from a JSON file.
-
-    For YAML support, parse externally and call
-    ``load_manifest_from_dict``.
-    """
-    text = Path(path).read_text(encoding="utf-8")
-    data = json.loads(text)
+    """Load a manifest from a JSON or documented YAML-subset file."""
+    manifest_path = Path(path)
+    text = manifest_path.read_text(encoding="utf-8")
+    if manifest_path.suffix.lower() in (".yaml", ".yml"):
+        data = _load_guardspine_yaml_subset(text)
+    else:
+        try:
+            data = json.loads(text)
+        except json.JSONDecodeError as exc:
+            raise ValueError(
+                f"{manifest_path}: manifest must be valid JSON or guardspine.docs.yaml"
+            ) from exc
     return load_manifest_from_dict(data)
 
 

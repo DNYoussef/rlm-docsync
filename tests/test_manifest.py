@@ -2,16 +2,17 @@
 
 import sys
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
-# Ensure src is importable
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 import unittest
-from src.rlm_docsync.manifest import (
+from rlm_docsync.manifest import (
     DocManifest,
     DocEntry,
     ClaimEntry,
     EvidenceSpec,
+    load_manifest,
     load_manifest_from_dict,
     validate_manifest,
 )
@@ -64,6 +65,35 @@ class TestLoadManifest(unittest.TestCase):
         manifest = load_manifest_from_dict(data)
         self.assertEqual(manifest.version, "1.0")
         self.assertEqual(manifest.docs[0].mode, "spec-first")
+
+    def test_load_manifest_accepts_documented_yaml_path(self):
+        with TemporaryDirectory() as tmp:
+            manifest_path = Path(tmp) / "guardspine.docs.yaml"
+            manifest_path.write_text(
+                """version: "1.0"
+docs:
+  - path: docs/architecture.md
+    mode: spec-first
+    claims:
+      - id: ARCH-001
+        text: "All API endpoints require authentication"
+        evidence:
+          - type: code
+            pattern: "@requires_auth"
+            scope: "src/api/"
+""",
+                encoding="utf-8",
+            )
+
+            manifest = load_manifest(manifest_path)
+
+        self.assertEqual(manifest.version, "1.0")
+        self.assertEqual(manifest.docs[0].path, "docs/architecture.md")
+        self.assertEqual(manifest.docs[0].claims[0].id, "ARCH-001")
+        self.assertEqual(
+            manifest.docs[0].claims[0].evidence[0].pattern,
+            "@requires_auth",
+        )
 
 
 class TestValidateManifest(unittest.TestCase):

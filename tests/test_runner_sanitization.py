@@ -6,11 +6,11 @@ import sys
 import tempfile
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 import unittest
-from src.rlm_docsync.manifest import load_manifest_from_dict
-from src.rlm_docsync.runner import NightlyRunner
+from rlm_docsync.manifest import load_manifest_from_dict
+from rlm_docsync.runner import NightlyRunner
 
 
 class _RedactingSanitizer:
@@ -29,6 +29,8 @@ class _RedactingSanitizer:
 
 
 class _BrokenSanitizer:
+    fail_closed = False
+
     def sanitize_text(self, text: str, request: dict[str, object]) -> dict[str, object]:
         return {
             "sanitized_text": "{not-json",
@@ -131,6 +133,8 @@ class TestRunnerSanitization(unittest.TestCase):
 
 class _RaisingSanitizer:
     """Sanitizer that always raises, to test H4/H6 stderr warnings."""
+    fail_closed = False
+
     def sanitize_text(self, text: str, request: dict[str, object]) -> dict[str, object]:
         raise RuntimeError("sanitizer exploded")
 

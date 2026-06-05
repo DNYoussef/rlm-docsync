@@ -1,8 +1,81 @@
 {
-  "manifest_hash": "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2",
+  "version": "0.2.0",
+  "manifest_hash": "5be14c0d10f4e6e37f36b0d0f9fc5c34e49be6e4a109a0e3851d82fdfa3d5d14",
   "runner": "rlm-docsync",
-  "runner_version": "0.1.0",
+  "runner_version": "0.1.1",
   "timestamp": "2026-01-29T00:00:00+00:00",
+  "items": [
+    {
+      "item_id": "claim-0000",
+      "sequence": 0,
+      "content_type": "guardspine/rlm-docsync-claim",
+      "content": {
+        "claim_id": "ARCH-001",
+        "claim_text": "All API endpoints require authentication",
+        "status": "pass",
+        "evidence": [
+          {
+            "source_type": "code",
+            "path": "src/api/routes.py",
+            "line": 14,
+            "snippet": "@requires_auth",
+            "matched": true
+          },
+          {
+            "source_type": "code",
+            "path": "src/api/admin.py",
+            "line": 8,
+            "snippet": "@requires_auth",
+            "matched": true
+          }
+        ],
+        "message": "2/2 evidence found"
+      },
+      "content_hash": "sha256:6325c97d0d0f52759ffff5a656a90929853d87ca09e5de143102ef4979a114b0"
+    },
+    {
+      "item_id": "claim-0001",
+      "sequence": 1,
+      "content_type": "guardspine/rlm-docsync-claim",
+      "content": {
+        "claim_id": "ARCH-002",
+        "claim_text": "Database migrations use Alembic",
+        "status": "fail",
+        "evidence": [
+          {
+            "source_type": "code",
+            "path": "src/db/migrate.py",
+            "line": 0,
+            "snippet": "",
+            "matched": false
+          }
+        ],
+        "message": "no matching evidence found"
+      },
+      "content_hash": "sha256:fc5bf5e2c522c25061522efc2a8a3e9cbc1c084d213c303ed48037a2e3c9be68"
+    }
+  ],
+  "immutability_proof": {
+    "hash_chain": [
+      {
+        "sequence": 0,
+        "item_id": "claim-0000",
+        "content_type": "guardspine/rlm-docsync-claim",
+        "content_hash": "sha256:6325c97d0d0f52759ffff5a656a90929853d87ca09e5de143102ef4979a114b0",
+        "previous_hash": "genesis",
+        "chain_hash": "sha256:0ad3ab9c7f249ff272bab3ef3079441982a327d60663d25d8d1ff678d1be36af"
+      },
+      {
+        "sequence": 1,
+        "item_id": "claim-0001",
+        "content_type": "guardspine/rlm-docsync-claim",
+        "content_hash": "sha256:fc5bf5e2c522c25061522efc2a8a3e9cbc1c084d213c303ed48037a2e3c9be68",
+        "previous_hash": "sha256:0ad3ab9c7f249ff272bab3ef3079441982a327d60663d25d8d1ff678d1be36af",
+        "chain_hash": "sha256:20a3e30688d2f1472b9cc2ce9094284daacd4094dab919a012f02f555cd0d3a2"
+      }
+    ],
+    "root_hash": "sha256:f64fd84cb8b421f9a38d9e849f0af880ae86441110772daf5fa5b3d5b3b060df"
+  },
   "results": [
     {
       "claim_id": "ARCH-001",
@@ -43,7 +116,7 @@
     }
   ],
   "hash_chain": [
-    "example-hash-link-0",
-    "example-hash-link-1"
+    "sha256:0ad3ab9c7f249ff272bab3ef3079441982a327d60663d25d8d1ff678d1be36af",
+    "sha256:20a3e30688d2f1472b9cc2ce9094284daacd4094dab919a012f02f555cd0d3a2"
   ]
 }

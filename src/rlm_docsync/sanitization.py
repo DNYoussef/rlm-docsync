@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import json
 import sys
 from typing import Any
 from urllib import error as urllib_error
+from urllib import parse as urllib_parse
 from urllib import request as urllib_request
 
 
@@ -125,21 +127,54 @@ def _sha256_text(text: str) -> str:
 
 
 def _validate_endpoint_url(url: str) -> None:
-    """Basic scheme check for PII-Shield endpoint URL.
+    """Validate PII-Shield endpoint URL.
 
-    Rejects non-HTTP(S) schemes and warns on plain HTTP.
+    Rejects non-HTTP(S) schemes and private/internal hosts.  This adapter sends
+    sensitive text to the configured endpoint, so fail closed on SSRF-prone
+    destinations instead of relying on caller discipline.
     """
-    lower = url.lower()
-    if not (lower.startswith("https://") or lower.startswith("http://")):
+    parsed = urllib_parse.urlparse(url)
+    scheme = parsed.scheme.lower()
+    if scheme not in {"https", "http"}:
         raise ValueError(
             f"PII-Shield endpoint must use http:// or https:// scheme, got: {url!r}"
         )
-    if lower.startswith("http://"):
+    if not parsed.hostname:
+        raise ValueError(f"PII-Shield endpoint must include a hostname, got: {url!r}")
+    _reject_private_endpoint_host(parsed.hostname)
+    if scheme == "http":
         print(
             f"WARNING: PII-Shield endpoint uses plain HTTP ({url}); "
             "prefer HTTPS to protect PII in transit",
             file=sys.stderr,
         )
+
+
+def _reject_private_endpoint_host(hostname: str) -> None:
+    normalized = hostname.strip().strip("[]").lower().rstrip(".")
+    if (
+        normalized == "localhost"
+        or normalized.endswith(".localhost")
+        or normalized.endswith(".local")
+        or normalized.endswith(".internal")
+        or normalized == "metadata.google.internal"
+    ):
+        raise ValueError(f"PII-Shield endpoint host is private/internal: {hostname!r}")
+
+    try:
+        ip = ipaddress.ip_address(normalized)
+    except ValueError:
+        return
+
+    if (
+        ip.is_loopback
+        or ip.is_private
+        or ip.is_link_local
+        or ip.is_reserved
+        or ip.is_unspecified
+        or ip.is_multicast
+    ):
+        raise ValueError(f"PII-Shield endpoint host is private/internal: {hostname!r}")
 
 
 def _extract_redactions_by_type(body: dict[str, Any]) -> dict[str, int]:

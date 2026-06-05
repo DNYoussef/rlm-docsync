@@ -148,10 +148,16 @@ class DocEvidencePack:
         Returns (True, "ok") on success or (False, reason) on failure.
         """
         if not self.hash_chain:
+            if self.immutability_proof.get("hash_chain"):
+                self.hash_chain = [
+                    str(link.get("chain_hash", ""))
+                    for link in self.immutability_proof.get("hash_chain", [])
+                ]
             # Accept empty packs as valid; they serialize to an empty chain.
             if not self.results:
                 return True, "ok"
-            self.build_hash_chain()
+            if not self.hash_chain:
+                return False, "missing hash_chain for non-empty evidence pack"
 
         if len(self.hash_chain) != len(self.results):
             return False, (
@@ -180,7 +186,9 @@ class DocEvidencePack:
                 "item_id": item_id,
                 "content_type": content_type,
                 "content_hash": content_hash,
-                "previous_hash": i == 0 and "genesis" or recomputed_links[-1]["chain_hash"],
+                "previous_hash": (
+                    "genesis" if i == 0 else recomputed_links[-1]["chain_hash"]
+                ),
                 "chain_hash": expected,
             })
 

@@ -25,8 +25,20 @@ classifiers = [
 ]
 
 [project.scripts]
-docsync = "cli.main:main"
+docsync = "rlm_docsync.cli:main"
 
 [tool.setuptools.packages.find]
-where = ["."]
-include = ["src.*", "cli.*"]
+where = ["src"]
+include = ["rlm_docsync*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--cov=src/rlm_docsync --cov-report=term-missing --cov-fail-under=60"
+
+[tool.coverage.run]
+source = ["src/rlm_docsync"]
+omit = ["tests/*"]
+
+[tool.coverage.report]
+fail_under = 60
+show_missing = true
