@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 from .evidence import DocEvidencePack
-from .manifest import load_manifest_from_dict, validate_manifest
+from .manifest import load_manifest_from_dict, validate_manifest, load_manifest
 from .runner import NightlyRunner
 from .sanitization import PIIShieldSanitizer
 
@@ -26,17 +26,14 @@ def _cmd_run(args: argparse.Namespace) -> int:
         data = json.loads(raw_text)
     except json.JSONDecodeError:
         try:
-            import yaml  # type: ignore
-
-            parsed = yaml.safe_load(raw_text)
-            if not isinstance(parsed, dict):
-                raise ValueError("manifest root must be an object")
-            data = parsed
-        except Exception:
-            print("ERROR: manifest must be valid JSON or YAML", file=sys.stderr)
+            manifest = load_manifest(manifest_path)   # stdlib .yaml/.yml subset parser
+        except ValueError as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
             return 1
-
-    manifest = load_manifest_from_dict(data)
+        else:
+            data = None
+    if data is not None:
+        manifest = load_manifest_from_dict(data)
     errors = validate_manifest(manifest)
     if errors:
         print("Manifest validation errors:", file=sys.stderr)
@@ -118,7 +115,7 @@ def main(argv: list[str] | None = None) -> int:
 
     run_parser = sub.add_parser("run", help="Run doc sync")
     run_parser.add_argument(
-        "--manifest", required=True, help="Path to manifest file (JSON)"
+        "--manifest", required=True, help="Path to manifest file (JSON or YAML)"
     )
     run_parser.add_argument("--repo", default="", help="Repository root (default: cwd)")
     run_parser.add_argument(

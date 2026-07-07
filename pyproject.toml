@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "rlm-docsync"
 version = "0.1.1"
-description = "Self-updating documentation with proofs"
+description = "Verify documentation claims against code, with tamper-evident evidence packs"
 readme = "README.md"
 license = {text = "Apache-2.0"}
 requires-python = ">=3.10"
