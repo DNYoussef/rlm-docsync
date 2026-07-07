@@ -24,6 +24,9 @@ classifiers = [
     "Topic :: Software Development :: Quality Assurance",
 ]
 
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-cov>=4"]
+
 [project.scripts]
 docsync = "rlm_docsync.cli:main"
 
