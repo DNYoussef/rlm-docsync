@@ -122,24 +122,14 @@ class DocEvidencePack:
         # fields (manifest_hash, sanitization, ...). build_hash_chain is
         # deterministic, so this is idempotent for an unmutated pack.
         self.build_hash_chain()
-        items = []
-        for idx, result in enumerate(self.results):
-            item_content = result.to_dict()
-            content_json = json.dumps(item_content, sort_keys=True, separators=(",", ":"))
-            items.append({
-                "item_id": f"claim-{idx:04d}",
-                "sequence": idx,
-                "content_type": "guardspine/rlm-docsync-claim",
-                "content": item_content,
-                "content_hash": _sha256(content_json),
-            })
+        # results[] is the single authoritative claim view; the legacy items[]
+        # duplicate is no longer written (from_json still reads it for old packs).
         payload: dict[str, Any] = {
             "version": "0.2.1" if self.sanitization else "0.2.0",
             "manifest_hash": self.manifest_hash,
             "runner": self.runner,
             "runner_version": self.runner_version,
             "timestamp": self.timestamp,
-            "items": items,
             "immutability_proof": self.immutability_proof,
             "results": [r.to_dict() for r in self.results],
             "hash_chain": self.hash_chain,
@@ -251,6 +241,15 @@ class DocEvidencePack:
                 return False, "immutability_proof root_hash mismatch"
         return True, "ok"
 
+    @staticmethod
+    def _link_matches(stored: dict[str, Any], expected: dict[str, Any]) -> bool:
+        """A stored proof link must match every recomputed field, not just chain_hash.
+
+        Guards against editing the descriptive sequence/item_id/content_type/
+        content_hash/previous_hash fields while leaving chain_hash valid.
+        """
+        return all(stored.get(k) == v for k, v in expected.items())
+
     def _verify_with_header(
         self, chain: list[dict[str, Any]]
     ) -> tuple[bool, str]:
@@ -267,7 +266,15 @@ class DocEvidencePack:
         header_chain_hash = _sha256(
             f"0|header|{self._HEADER_TYPE}|{header_hash}|genesis"
         )
-        if chain[0].get("chain_hash") != header_chain_hash:
+        expected_header_link = {
+            "sequence": 0,
+            "item_id": "header",
+            "content_type": self._HEADER_TYPE,
+            "content_hash": header_hash,
+            "previous_hash": "genesis",
+            "chain_hash": header_chain_hash,
+        }
+        if not self._link_matches(chain[0], expected_header_link):
             return False, "header link mismatch (pack metadata tampered)"
 
         recomputed = [header_chain_hash]
@@ -283,8 +290,16 @@ class DocEvidencePack:
             expected = _sha256(
                 f"{seq}|{item_id}|{content_type}|{content_hash}|{prev}"
             )
-            if chain[seq].get("chain_hash") != expected:
-                return False, f"hash mismatch at claim index {idx}"
+            expected_link = {
+                "sequence": seq,
+                "item_id": item_id,
+                "content_type": content_type,
+                "content_hash": content_hash,
+                "previous_hash": prev,
+                "chain_hash": expected,
+            }
+            if not self._link_matches(chain[seq], expected_link):
+                return False, f"link mismatch at claim index {idx}"
             prev = expected
             recomputed.append(expected)
 

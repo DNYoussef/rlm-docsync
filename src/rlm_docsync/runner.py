@@ -68,13 +68,21 @@ class NightlyRunner:
     ) -> ClaimResult:
         """Inspect a single claim against its evidence specs."""
         refs: list[EvidenceRef] = []
+        rejected: list[str] = []
         for spec in claim.evidence:
-            adapter_refs = self._inspect_evidence(spec)
-            refs.extend(adapter_refs)
+            try:
+                refs.extend(self._inspect_evidence(spec))
+            except ValueError as exc:
+                # A rejected manifest scope/pattern (adapter guard) must fail
+                # this one claim, not abort the whole run and lose other packs.
+                rejected.append(str(exc))
 
         supported = [s for s in claim.evidence if s.type in _SUPPORTED_SPEC_TYPES]
         any_matched = any(r.matched for r in refs)
-        if not claim.evidence:
+        if rejected:
+            status = ClaimStatus.FAIL
+            message = "evidence spec rejected: " + "; ".join(rejected)
+        elif not claim.evidence:
             status = ClaimStatus.SKIP
             message = "no evidence specs defined"
         elif not supported:
