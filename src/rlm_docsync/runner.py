@@ -29,6 +29,7 @@ _ALLOWED_SANITIZATION_METHODS = {
 }
 _ALLOWED_SANITIZATION_STATUSES = {"sanitized", "none", "partial", "error"}
 _SALT_FINGERPRINT_RE = re.compile(r"^sha256:[0-9a-f]{8,64}$")
+_SUPPORTED_SPEC_TYPES = {"code", "markdown"}
 
 
 class EvidenceSanitizer(Protocol):
@@ -81,10 +82,15 @@ class NightlyRunner(DocSyncRunner):
             adapter_refs = self._inspect_evidence(spec)
             refs.extend(adapter_refs)
 
+        supported = [s for s in claim.evidence if s.type in _SUPPORTED_SPEC_TYPES]
         any_matched = any(r.matched for r in refs)
-        if not refs:
+        if not claim.evidence:
             status = ClaimStatus.SKIP
             message = "no evidence specs defined"
+        elif not supported:
+            kinds = ", ".join(sorted({s.type for s in claim.evidence}))
+            status = ClaimStatus.SKIP
+            message = f"unsupported evidence spec type(s): {kinds}"
         elif any_matched:
             status = ClaimStatus.PASS
             message = f"{sum(r.matched for r in refs)}/{len(refs)} evidence found"
