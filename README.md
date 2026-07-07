@@ -4,8 +4,10 @@
 
 rlm-docsync keeps your documentation in sync with your codebase by
 extracting claims from docs, inspecting source code for evidence, and
-producing cryptographically chained evidence packs that prove each claim
-is (or is not) satisfied.
+producing SHA-256 hash-chained evidence packs that record whether each claim
+is (or is not) satisfied and make later tampering with that record detectable.
+This is tamper-EVIDENT hash chaining, not signing: anyone can re-chain a pack,
+so it detects edits, it does not prove authorship.
 
 ## How It Works
 

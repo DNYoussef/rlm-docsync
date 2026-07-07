@@ -22,7 +22,7 @@ class DocEvidencePack:
 
     manifest_hash: str  # SHA-256 of the manifest file content
     runner: str = "rlm-docsync"
-    runner_version: str = "0.1.1"
+    runner_version: str = "0.2.0"
     timestamp: str = ""
     #: Ordered list of :class:`ClaimResult` objects produced by the run.
     #: Each entry corresponds to one claim evaluated against source evidence.
@@ -45,23 +45,60 @@ class DocEvidencePack:
     # Hash chain
     # ------------------------------------------------------------------
 
+    #: content_type of the sequence-0 metadata header link (v0.2.0+).
+    _HEADER_TYPE = "guardspine/rlm-docsync-header"
+
+    def _header_content(self) -> dict[str, Any]:
+        """Canonical metadata covered by the sequence-0 header link.
+
+        Recomputed identically by verify(); tampering any of these fields
+        breaks the chain.
+        """
+        return {
+            "manifest_hash": self.manifest_hash,
+            "runner": self.runner,
+            "runner_version": self.runner_version,
+            "timestamp": self.timestamp,
+            "sanitization": self.sanitization,
+        }
+
     def build_hash_chain(self) -> list[str]:
-        """Build canonical v0.2.x proof and update legacy hash_chain view."""
-        links: list[dict[str, Any]] = []
-        previous_hash = "genesis"
+        """Build canonical v0.2.x proof and update legacy hash_chain view.
+
+        Sequence 0 is a metadata header link covering manifest_hash/runner/
+        timestamp/sanitization; claim links run at sequence 1..N. root_hash
+        covers the header and all claim links, so editing pack metadata after
+        the fact is tamper-evident.
+        """
+        header_content = self._header_content()
+        header_json = json.dumps(header_content, sort_keys=True, separators=(",", ":"))
+        header_hash = _sha256(header_json)
+        header_chain_hash = _sha256(
+            f"0|header|{self._HEADER_TYPE}|{header_hash}|genesis"
+        )
+        links: list[dict[str, Any]] = [{
+            "sequence": 0,
+            "item_id": "header",
+            "content_type": self._HEADER_TYPE,
+            "content_hash": header_hash,
+            "previous_hash": "genesis",
+            "chain_hash": header_chain_hash,
+        }]
+        previous_hash = header_chain_hash
 
         for idx, result in enumerate(self.results):
+            seq = idx + 1
             item_id = f"claim-{idx:04d}"
             content_type = "guardspine/rlm-docsync-claim"
             content = result.to_dict()
             content_json = json.dumps(content, sort_keys=True, separators=(",", ":"))
             content_hash = _sha256(content_json)
             chain_input = (
-                f"{idx}|{item_id}|{content_type}|{content_hash}|{previous_hash}"
+                f"{seq}|{item_id}|{content_type}|{content_hash}|{previous_hash}"
             )
             chain_hash = _sha256(chain_input)
             links.append({
-                "sequence": idx,
+                "sequence": seq,
                 "item_id": item_id,
                 "content_type": content_type,
                 "content_hash": content_hash,
@@ -81,8 +118,10 @@ class DocEvidencePack:
     # ------------------------------------------------------------------
 
     def to_json(self, indent: int = 2) -> str:
-        if not self.hash_chain:
-            self.build_hash_chain()
+        # Always rebuild so the serialized chain reflects the pack's current
+        # fields (manifest_hash, sanitization, ...). build_hash_chain is
+        # deterministic, so this is idempotent for an unmutated pack.
+        self.build_hash_chain()
         items = []
         for idx, result in enumerate(self.results):
             item_content = result.to_dict()
@@ -124,7 +163,7 @@ class DocEvidencePack:
         pack = cls(
             manifest_hash=data["manifest_hash"],
             runner=data.get("runner", "rlm-docsync"),
-            runner_version=data.get("runner_version", "0.1.1"),
+            runner_version=data.get("runner_version", "0.2.0"),
             timestamp=data.get("timestamp", ""),
             results=results,
             hash_chain=data.get("hash_chain", []),
@@ -147,6 +186,13 @@ class DocEvidencePack:
 
         Returns (True, "ok") on success or (False, reason) on failure.
         """
+        proof_chain = (
+            self.immutability_proof.get("hash_chain", [])
+            if self.immutability_proof else []
+        )
+        if proof_chain and proof_chain[0].get("content_type") == self._HEADER_TYPE:
+            return self._verify_with_header(proof_chain)
+
         if not self.hash_chain:
             if self.immutability_proof.get("hash_chain"):
                 self.hash_chain = [
@@ -203,4 +249,48 @@ class DocEvidencePack:
             expected_root = _sha256("".join(link["chain_hash"] for link in recomputed_links))
             if proof.get("root_hash") != expected_root:
                 return False, "immutability_proof root_hash mismatch"
+        return True, "ok"
+
+    def _verify_with_header(
+        self, chain: list[dict[str, Any]]
+    ) -> tuple[bool, str]:
+        """Verify a v0.2.0+ pack whose sequence-0 link chains the metadata."""
+        if len(chain) != len(self.results) + 1:
+            return False, (
+                f"chain length ({len(chain)}) != results+header "
+                f"({len(self.results) + 1})"
+            )
+        header_json = json.dumps(
+            self._header_content(), sort_keys=True, separators=(",", ":")
+        )
+        header_hash = _sha256(header_json)
+        header_chain_hash = _sha256(
+            f"0|header|{self._HEADER_TYPE}|{header_hash}|genesis"
+        )
+        if chain[0].get("chain_hash") != header_chain_hash:
+            return False, "header link mismatch (pack metadata tampered)"
+
+        recomputed = [header_chain_hash]
+        prev = header_chain_hash
+        for idx, result in enumerate(self.results):
+            seq = idx + 1
+            content_json = json.dumps(
+                result.to_dict(), sort_keys=True, separators=(",", ":")
+            )
+            item_id = f"claim-{idx:04d}"
+            content_type = "guardspine/rlm-docsync-claim"
+            content_hash = _sha256(content_json)
+            expected = _sha256(
+                f"{seq}|{item_id}|{content_type}|{content_hash}|{prev}"
+            )
+            if chain[seq].get("chain_hash") != expected:
+                return False, f"hash mismatch at claim index {idx}"
+            prev = expected
+            recomputed.append(expected)
+
+        if self.hash_chain and list(self.hash_chain) != recomputed:
+            return False, "hash_chain view mismatch (tampered)"
+        expected_root = _sha256("".join(recomputed))
+        if self.immutability_proof.get("root_hash") != expected_root:
+            return False, "immutability_proof root_hash mismatch"
         return True, "ok"
