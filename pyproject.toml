@@ -36,12 +36,12 @@ include = ["rlm_docsync*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "--cov=src/rlm_docsync --cov-report=term-missing --cov-fail-under=60"
+addopts = "--cov=src/rlm_docsync --cov-report=term-missing --cov-fail-under=80"
 
 [tool.coverage.run]
 source = ["src/rlm_docsync"]
 omit = ["tests/*"]
 
 [tool.coverage.report]
-fail_under = 60
+fail_under = 80
 show_missing = true

@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from .claims import ClaimResult
-from .sanitization import _sha256_text as _sha256
+from .hashing import _sha256_text as _sha256
 
 
 @dataclass

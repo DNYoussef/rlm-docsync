@@ -10,7 +10,6 @@ import hashlib
 import json
 import re
 import sys
-from abc import ABC, abstractmethod
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, Protocol
@@ -20,7 +19,7 @@ from .adapters.markdown import MarkdownAdapter
 from .claims import ClaimResult, ClaimStatus, EvidenceRef
 from .evidence import DocEvidencePack
 from .manifest import DocManifest, ClaimEntry, EvidenceSpec
-from .sanitization import _sha256_text
+from .hashing import _sha256_text
 
 _ALLOWED_SANITIZATION_METHODS = {
     "deterministic_hmac",
@@ -38,17 +37,8 @@ class EvidenceSanitizer(Protocol):
     def sanitize_text(self, text: str, request: dict[str, Any]) -> dict[str, Any]: ...
 
 
-class DocSyncRunner(ABC):
-    """Abstract base for doc-sync runners."""
-
-    @abstractmethod
-    def run(self, manifest: DocManifest) -> list[DocEvidencePack]:
-        """Execute sync and return one evidence pack per document."""
-        ...
-
-
-class NightlyRunner(DocSyncRunner):
-    """Concrete runner that walks docs, extracts claims, inspects code."""
+class NightlyRunner:
+    """Runner that walks docs, extracts claims, and inspects code."""
 
     def __init__(
         self,
