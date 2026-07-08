@@ -10,7 +10,6 @@ import hashlib
 import json
 import re
 import sys
-from abc import ABC, abstractmethod
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, Protocol
@@ -20,7 +19,7 @@ from .adapters.markdown import MarkdownAdapter
 from .claims import ClaimResult, ClaimStatus, EvidenceRef
 from .evidence import DocEvidencePack
 from .manifest import DocManifest, ClaimEntry, EvidenceSpec
-from .sanitization import _sha256_text
+from .hashing import _sha256_text
 
 _ALLOWED_SANITIZATION_METHODS = {
     "deterministic_hmac",
@@ -29,6 +28,7 @@ _ALLOWED_SANITIZATION_METHODS = {
 }
 _ALLOWED_SANITIZATION_STATUSES = {"sanitized", "none", "partial", "error"}
 _SALT_FINGERPRINT_RE = re.compile(r"^sha256:[0-9a-f]{8,64}$")
+_SUPPORTED_SPEC_TYPES = {"code", "markdown"}
 
 
 class EvidenceSanitizer(Protocol):
@@ -37,17 +37,8 @@ class EvidenceSanitizer(Protocol):
     def sanitize_text(self, text: str, request: dict[str, Any]) -> dict[str, Any]: ...
 
 
-class DocSyncRunner(ABC):
-    """Abstract base for doc-sync runners."""
-
-    @abstractmethod
-    def run(self, manifest: DocManifest) -> list[DocEvidencePack]:
-        """Execute sync and return one evidence pack per document."""
-        ...
-
-
-class NightlyRunner(DocSyncRunner):
-    """Concrete runner that walks docs, extracts claims, inspects code."""
+class NightlyRunner:
+    """Runner that walks docs, extracts claims, and inspects code."""
 
     def __init__(
         self,
@@ -77,14 +68,27 @@ class NightlyRunner(DocSyncRunner):
     ) -> ClaimResult:
         """Inspect a single claim against its evidence specs."""
         refs: list[EvidenceRef] = []
+        rejected: list[str] = []
         for spec in claim.evidence:
-            adapter_refs = self._inspect_evidence(spec)
-            refs.extend(adapter_refs)
+            try:
+                refs.extend(self._inspect_evidence(spec))
+            except ValueError as exc:
+                # A rejected manifest scope/pattern (adapter guard) must fail
+                # this one claim, not abort the whole run and lose other packs.
+                rejected.append(str(exc))
 
+        supported = [s for s in claim.evidence if s.type in _SUPPORTED_SPEC_TYPES]
         any_matched = any(r.matched for r in refs)
-        if not refs:
+        if rejected:
+            status = ClaimStatus.FAIL
+            message = "evidence spec rejected: " + "; ".join(rejected)
+        elif not claim.evidence:
             status = ClaimStatus.SKIP
             message = "no evidence specs defined"
+        elif not supported:
+            kinds = ", ".join(sorted({s.type for s in claim.evidence}))
+            status = ClaimStatus.SKIP
+            message = f"unsupported evidence spec type(s): {kinds}"
         elif any_matched:
             status = ClaimStatus.PASS
             message = f"{sum(r.matched for r in refs)}/{len(refs)} evidence found"

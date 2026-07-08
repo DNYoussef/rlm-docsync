@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "rlm-docsync"
-version = "0.1.1"
-description = "Self-updating documentation with proofs"
+version = "0.2.0"
+description = "Verify documentation claims against code, with tamper-evident evidence packs"
 readme = "README.md"
 license = {text = "Apache-2.0"}
 requires-python = ">=3.10"
@@ -24,6 +24,9 @@ classifiers = [
     "Topic :: Software Development :: Quality Assurance",
 ]
 
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-cov>=4"]
+
 [project.scripts]
 docsync = "rlm_docsync.cli:main"
 
@@ -33,12 +36,12 @@ include = ["rlm_docsync*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "--cov=src/rlm_docsync --cov-report=term-missing --cov-fail-under=60"
+addopts = "--cov=src/rlm_docsync --cov-report=term-missing --cov-fail-under=80"
 
 [tool.coverage.run]
 source = ["src/rlm_docsync"]
 omit = ["tests/*"]
 
 [tool.coverage.report]
-fail_under = 60
+fail_under = 80
 show_missing = true

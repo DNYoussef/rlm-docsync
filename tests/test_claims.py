@@ -76,7 +76,8 @@ class TestDocEvidencePack(unittest.TestCase):
 
     def test_hash_chain_length(self):
         pack = self._make_pack()
-        self.assertEqual(len(pack.hash_chain), 2)
+        # v0.2.0: sequence-0 metadata header link + one link per claim.
+        self.assertEqual(len(pack.hash_chain), len(pack.results) + 1)
 
     def test_verify_valid(self):
         pack = self._make_pack()

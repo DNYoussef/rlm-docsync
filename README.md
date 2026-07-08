@@ -1,11 +1,13 @@
 # rlm-docsync
 
-**Self-updating documentation with proofs.**
+**Verify documentation claims against code, with tamper-evident evidence packs.**
 
 rlm-docsync keeps your documentation in sync with your codebase by
 extracting claims from docs, inspecting source code for evidence, and
-producing cryptographically chained evidence packs that prove each claim
-is (or is not) satisfied.
+producing SHA-256 hash-chained evidence packs that record whether each claim
+is (or is not) satisfied and make later tampering with that record detectable.
+This is tamper-EVIDENT hash chaining, not signing: anyone can re-chain a pack,
+so it detects edits, it does not prove authorship.
 
 ## How It Works
 
@@ -30,7 +32,7 @@ evidence pack so stale docs cannot be reported as reconciled.
 ## Quick Start
 
 ```bash
-pip install rlm-docsync
+pip install -e .
 
 # Create a manifest (see examples/guardspine.docs.yaml)
 docsync run --manifest guardspine.docs.yaml
@@ -98,7 +100,8 @@ docsync run --manifest guardspine.docs.yaml \
 | Flag | Default | Description |
 |------|---------|-------------|
 | `--pii-shield-enabled` | `false` | Enable PII-Shield sanitization |
-| `--pii-shield-endpoint` | `$PII_SHIELD_API_KEY` env var | Remote API URL |
+| `--pii-shield-endpoint` | (empty) | Remote API URL |
+| `--pii-shield-api-key` | `$PII_SHIELD_API_KEY` env var | Optional API key for the endpoint |
 | `--pii-shield-salt-fingerprint` | `sha256:00000000` | HMAC salt fingerprint |
 | `--pii-shield-fail-closed` | `true` | Exit on sanitization error |
 

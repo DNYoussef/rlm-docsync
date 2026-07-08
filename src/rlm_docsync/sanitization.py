@@ -11,6 +11,8 @@ from urllib import error as urllib_error
 from urllib import parse as urllib_parse
 from urllib import request as urllib_request
 
+from .hashing import _sha256_text  # re-exported for backward compatibility
+
 
 class PIIShieldSanitizer:
     """Remote PII-Shield adapter with fail-open/fail-closed behavior."""
@@ -120,10 +122,6 @@ class PIIShieldSanitizer:
             "input_hash": digest,
             "output_hash": digest,
         }
-
-
-def _sha256_text(text: str) -> str:
-    return "sha256:" + hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def _validate_endpoint_url(url: str) -> None:
