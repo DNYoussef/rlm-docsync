@@ -7,4 +7,5 @@ build/
 .venv/
 .DS_Store
 .pytest_cache/
+.coverage
 htmlcov/
